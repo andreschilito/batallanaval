@@ -1,14 +1,15 @@
 package co.edu.univalle.navalbattle.model;
 
 import co.edu.univalle.navalbattle.exception.InvalidPlacementException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 
 /**
- * Estrategia de la máquina que coloca la flota de forma aleatoria.
- * En el siguiente paso también elegirá los disparos al azar.
+ * Estrategia de la máquina que coloca la flota y elige disparos de forma aleatoria.
  */
-public class RandomOpponent {
+public class RandomOpponent implements OpponentStrategy {
     /** Intentos para ubicar un barco antes de descartar el tablero. */
     private static final int MAX_ATTEMPTS_PER_SHIP = 200;
     /** Tableros completos que se intentan antes de informar el fallo. */
@@ -34,6 +35,7 @@ public class RandomOpponent {
      * @return tablero con los diez barcos
      * @throws InvalidPlacementException si se agotan los intentos generales
      */
+    @Override
     public Board createBoard() throws InvalidPlacementException {
         for (int attempt = 0; attempt < MAX_BOARD_ATTEMPTS; attempt++) {
             Board board = new Board();
@@ -77,5 +79,27 @@ public class RandomOpponent {
             }
         }
         return false;
+    }
+
+    /**
+     * Elige al azar una casilla del tablero que todavía no haya recibido un disparo.
+     * @param target tablero del jugador
+     * @return casilla disponible dentro del tablero
+     * @throws IllegalStateException si no quedan casillas sin disparo
+     */
+    @Override
+    public Cell chooseTarget(Board target) {
+        List<Cell> available = new ArrayList<>();
+        for (int row = 0; row < Board.SIZE; row++) {
+            for (int column = 0; column < Board.SIZE; column++) {
+                if (!target.wasShot(row, column)) {
+                    available.add(new Cell(row, column));
+                }
+            }
+        }
+        if (available.isEmpty()) {
+            throw new IllegalStateException("No quedan casillas disponibles.");
+        }
+        return available.get(random.nextInt(available.size()));
     }
 }

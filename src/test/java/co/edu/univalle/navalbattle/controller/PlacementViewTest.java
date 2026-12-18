@@ -1,6 +1,8 @@
 package co.edu.univalle.navalbattle.controller;
 
 import co.edu.univalle.navalbattle.Main;
+import co.edu.univalle.navalbattle.model.DemoOpponent;
+import co.edu.univalle.navalbattle.model.OpponentStrategy;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Point2D;
@@ -34,11 +36,42 @@ class PlacementViewTest {
     }
 
     private Parent loadView() throws java.io.IOException {
+        return loadView(new DemoOpponent());
+    }
+
+    private Parent loadView(OpponentStrategy strategy) throws java.io.IOException {
+        FXMLLoader loader = new FXMLLoader(Main.class.getResource("fxml/placement.fxml"));
+        loader.setControllerFactory(type -> new PlacementController(strategy));
+        Parent root = loader.load();
+        new Scene(root);
+        root.applyCss();
+        root.layout();
+        return root;
+    }
+
+    private Parent loadDefaultView() throws java.io.IOException {
         Parent root = FXMLLoader.load(Main.class.getResource("fxml/placement.fxml"));
         new Scene(root);
         root.applyCss();
         root.layout();
         return root;
+    }
+
+    @Test
+    void defaultControllerPreviewsCompleteRandomFleet() throws Exception {
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            Parent root = loadDefaultView();
+            Node opponent = root.lookup("#opponentPane");
+            ((Button) root.lookup("#previewButton")).fire();
+            root.applyCss();
+            root.layout();
+            assertTrue(opponent.isVisible());
+            assertEquals(10, opponent.lookupAll("Polygon").size());
+            assertEquals(20, opponent.lookupAll("Circle").size());
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
     }
 
     @Test
