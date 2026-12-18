@@ -1,0 +1,31 @@
+.root {
+    -fx-font-size: 14px;
+    -fx-background-color: #f1f4f7;
+    -fx-accent: #24679b;
+}
+.title { -fx-font-size: 25px; -fx-font-weight: bold; }
+.panel-title { -fx-font-size: 18px; -fx-font-weight: bold; }
+.phase, .stat, .axis, .hint { -fx-text-fill: #405567; }
+.panel {
+    -fx-background-color: white;
+    -fx-border-color: #b9c9d5;
+    -fx-padding: 18 22;
+}
+.status { -fx-padding: 8 0; }
+.button, .toggle-button { -fx-padding: 7 15; -fx-cursor: hand; }
+.primary, .toggle-button:selected {
+    -fx-background-color: #24679b;
+    -fx-text-fill: white;
+}
+.cell:hover { -fx-fill: #94cfee; }
+.card {
+    -fx-padding: 9 12;
+    -fx-border-color: #ccd6de;
+    -fx-cursor: open-hand;
+}
+.card:hover, .selected-card { -fx-background-color: #e1f2ff; }
+.selected-card { -fx-border-color: #24679b; }
+.card:disabled { -fx-background-color: #f2f2f2; }
+.card:disabled .label { -fx-opacity: 1; -fx-text-fill: #626262; }
+.ship-name, .quantity { -fx-font-weight: bold; }
+.progress-bar .bar { -fx-padding: 4; -fx-background-insets: 1; }
