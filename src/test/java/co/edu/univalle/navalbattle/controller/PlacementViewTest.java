@@ -12,6 +12,8 @@ import javafx.scene.control.Label;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -21,14 +23,65 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Prueba la pantalla FXML en el hilo de JavaFX sin abrir una ventana. */
 class PlacementViewTest {
+    @BeforeAll
+    static void startJavaFx() {
+        Platform.startup(() -> {});
+    }
+
+    @AfterAll
+    static void stopJavaFx() {
+        Platform.exit();
+    }
+
+    private Parent loadView() throws java.io.IOException {
+        Parent root = FXMLLoader.load(Main.class.getResource("fxml/placement.fxml"));
+        new Scene(root);
+        root.applyCss();
+        root.layout();
+        return root;
+    }
+
+    @Test
+    void previewIsReadOnlyAndPreservesPlacement() throws Exception {
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            Parent root = loadView();
+            Button preview = (Button) root.lookup("#previewButton");
+            Node opponent = root.lookup("#opponentPane");
+            Node board = root.lookup("#boardPane");
+            VBox shipList = (VBox) root.lookup("#shipList");
+            drag(shipList.getChildren().get(0), board, 1, 2);
+            for (int i = 0; i < 2; i++) {
+                preview.fire();
+                root.applyCss();
+                root.layout();
+                assertTrue(opponent.isVisible());
+                assertTrue(opponent.isMouseTransparent());
+                assertFalse(root.lookup("#inventory").isVisible());
+                assertTrue(root.lookup("#startButton").isDisabled());
+                assertTrue(root.lookup("#clearBoard").isDisabled());
+                assertEquals(10, opponent.lookupAll("Polygon").size());
+                assertEquals(20, opponent.lookupAll("Circle").size());
+                click(opponent, 0, 0);
+                assertEquals(20, opponent.lookupAll("Circle").size());
+                preview.fire();
+                assertFalse(opponent.isVisible());
+                assertTrue(root.lookup("#inventory").isVisible());
+                assertFalse(board.isMouseTransparent());
+                assertFalse(root.lookup("#clearBoard").isDisabled());
+                assertEquals(1, board.lookupAll("Polygon").size());
+                assertEquals("1 / 10 colocados", ((Label) root.lookup("#counter")).getText());
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test
     void dragFleetAndPlayFirstTurn() throws Exception {
         CountDownLatch playerTurn = new CountDownLatch(1);
         FutureTask<Void> test = new FutureTask<>(() -> {
-            Parent root = FXMLLoader.load(Main.class.getResource("fxml/placement.fxml"));
-            new Scene(root);
-            root.applyCss();
-            root.layout();
+            Parent root = loadView();
             Button startButton = (Button) root.lookup("#startButton");
             VBox shipList = (VBox) root.lookup("#shipList");
             Node board = root.lookup("#boardPane");
@@ -40,18 +93,23 @@ class PlacementViewTest {
             int row = 0;
             for (int type = 0; type < 4; type++) {
                 for (int i = 0; i <= type; i++) {
-                    Node card = shipList.getChildren().get(type);
-                    Point2D destination = board.localToScene(80, 44 + 36 * row++);
-                    card.fireEvent(mouseEvent(MouseEvent.MOUSE_PRESSED, card.localToScene(10,10)));
-                    card.fireEvent(mouseEvent(MouseEvent.MOUSE_DRAGGED, destination));
-                    card.fireEvent(mouseEvent(MouseEvent.MOUSE_RELEASED, destination));
+                    drag(shipList.getChildren().get(type), board, row++, 1);
                     root.applyCss();
                     root.layout();
                 }
             }
 
             assertFalse(startButton.isDisabled());
+            Button preview = (Button) root.lookup("#previewButton");
+            preview.fire();
+            assertEquals(10, opponent.lookupAll("Polygon").size());
             startButton.fire();
+            assertFalse(preview.isVisible());
+            assertTrue(preview.isDisabled());
+            assertFalse(opponent.isMouseTransparent());
+            assertTrue(opponent.lookupAll("Polygon").isEmpty());
+            preview.fire();
+            assertTrue(opponent.lookupAll("Polygon").isEmpty());
             assertTrue(startButton.isDisabled());
             assertTrue(root.lookup("#inventory").isDisabled());
             assertTrue(root.lookup("#clearBoard").isDisabled());
@@ -85,13 +143,16 @@ class PlacementViewTest {
             });
             return null;
         });
-        Platform.startup(test);
-        try {
-            test.get(15, TimeUnit.SECONDS);
-            assertTrue(playerTurn.await(5, TimeUnit.SECONDS), "La máquina debe devolver el turno");
-        } finally {
-            Platform.exit();
-        }
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+        assertTrue(playerTurn.await(5, TimeUnit.SECONDS), "La máquina debe devolver el turno");
+    }
+
+    private void drag(Node card, Node board, int row, int column) {
+        Point2D destination = board.localToScene(44 + 36 * column, 44 + 36 * row);
+        card.fireEvent(mouseEvent(MouseEvent.MOUSE_PRESSED, card.localToScene(10, 10)));
+        card.fireEvent(mouseEvent(MouseEvent.MOUSE_DRAGGED, destination));
+        card.fireEvent(mouseEvent(MouseEvent.MOUSE_RELEASED, destination));
     }
 
     private void click(Node target, int row, int column) {

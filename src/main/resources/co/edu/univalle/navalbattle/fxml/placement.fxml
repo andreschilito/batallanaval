@@ -12,6 +12,7 @@
                 <Label fx:id="phase" text="PREPARACIÓN" styleClass="phase"/>
             </VBox>
             <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="previewButton" text="Ver flota rival" onAction="#toggleOpponentPreview"/>
             <Button fx:id="startButton" text="Iniciar partida" onAction="#startGame" styleClass="primary"/>
             <HBox fx:id="legend" spacing="20" visible="false" managed="false">
                 <Label text="×  Agua" style="-fx-text-fill: darkslategray;"/>
