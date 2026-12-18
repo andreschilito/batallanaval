@@ -1,10 +1,11 @@
 package co.edu.univalle.navalbattle.model;
 
 import co.edu.univalle.navalbattle.exception.InvalidPlacementException;
+import co.edu.univalle.navalbattle.exception.InvalidShotException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Las casillas de una nave comparten una misma referencia a Barco. */
+/** Las casillas de una nave comparten una misma referencia a Ship. */
 public class Board {
     /** Crea un tablero sin barcos. */
     public Board() {}
@@ -13,6 +14,7 @@ public class Board {
     public static final int SIZE = 10;
     /** Cada posición apunta a su barco o queda vacía. */
     private final Ship[][] cells = new Ship[SIZE][SIZE];
+    private final boolean[][] shots = new boolean[SIZE][SIZE];
     /** Una entrada por nave, sin duplicar sus secciones. */
     private final List<Ship> fleet = new ArrayList<>();
     /** Impide editar la flota una vez confirmada. */
@@ -134,4 +136,39 @@ public class Board {
      * @return true si ya se confirmó la flota
      */
     public boolean isLocked() { return locked; }
+
+    /**
+     * Consulta los disparos recibidos, incluidos los que cayeron al agua.
+     * @param row fila de 0 a 9
+     * @param column columna de 0 a 9
+     * @return true si la casilla ya se usó
+     */
+    public boolean wasShot(int row, int column) {
+        return shots[row][column];
+    }
+
+    /** Registra una sola vez el disparo autorizado por la partida. */
+    ShotResult receiveShot(int row, int column) throws InvalidShotException {
+        if (!locked) throw new IllegalStateException("Primero confirma la flota.");
+        if (!isInside(row, column)) throw new InvalidShotException("Elige una casilla dentro del tablero.");
+        if (shots[row][column]) throw new InvalidShotException("Ya disparaste allí. Elige otra casilla.");
+
+        shots[row][column] = true;
+        Ship ship = cells[row][column];
+        if (ship == null) return ShotResult.MISS;
+        ship.registerHit();
+        return ship.isSunk() ? ShotResult.SUNK : ShotResult.HIT;
+    }
+
+    /**
+     * Cuenta las bajas de esta flota.
+     * @return número de barcos hundidos
+     */
+    public int sunkCount() {
+        int count = 0;
+        for (Ship ship : fleet) {
+            if (ship.isSunk()) count++;
+        }
+        return count;
+    }
 }

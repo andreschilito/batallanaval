@@ -13,6 +13,11 @@
             </VBox>
             <Region HBox.hgrow="ALWAYS"/>
             <Button fx:id="startButton" text="Iniciar partida" onAction="#startGame" styleClass="primary"/>
+            <HBox fx:id="legend" spacing="20" visible="false" managed="false">
+                <Label text="×  Agua" style="-fx-text-fill: darkslategray;"/>
+                <Label text="●  Tocado" style="-fx-text-fill: #a05b00;"/>
+                <Label text="×  Hundido" style="-fx-text-fill: firebrick;"/>
+            </HBox>
         </HBox>
         <HBox spacing="18" VBox.vgrow="ALWAYS">
             <VBox styleClass="panel" spacing="9" alignment="TOP_CENTER" prefWidth="444">
@@ -26,7 +31,7 @@
             </VBox>
             <VBox styleClass="panel" spacing="9" alignment="TOP_CENTER" prefWidth="444">
                 <HBox alignment="CENTER_LEFT">
-                    <Label text="Tu flota" styleClass="panel-title"/>
+                    <Label fx:id="rightTitle" text="Tu flota" styleClass="panel-title"/>
                     <Region HBox.hgrow="ALWAYS"/>
                     <Label fx:id="detail" text="Por colocar" styleClass="stat"/>
                 </HBox>
@@ -38,12 +43,14 @@
                     </HBox>
                     <Label text="Elige la orientación y arrastra un barco al tablero. También puedes seleccionarlo y hacer clic en una casilla." wrapText="true" maxWidth="390" styleClass="hint"/>
                 </VBox>
+                <Pane fx:id="opponentPane" visible="false" managed="false" onMouseClicked="#fireShot"/>
             </VBox>
         </HBox>
         <HBox alignment="CENTER_LEFT" spacing="12" styleClass="status">
             <Label fx:id="message" text="Coloca tu primer barco en el tablero."/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button fx:id="clearBoard" text="Vaciar tablero" onAction="#resetBoard"/>
+            <Label fx:id="computerMessage" visible="false" managed="false"/>
         </HBox>
     </VBox>
 </VBox>

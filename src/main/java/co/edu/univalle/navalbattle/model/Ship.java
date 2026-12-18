@@ -10,6 +10,8 @@ public class Ship {
     private final int column;
     /** Dirección de las secciones. */
     private final boolean vertical;
+    private int hits;
+
     Ship(ShipType type, int row, int column, boolean vertical) {
         this.type = type;
         this.row = row;
@@ -46,4 +48,13 @@ public class Ship {
      * @return si ocupa una columna
      */
     public boolean isVertical() { return vertical; }
+
+    /** El tablero descarta disparos repetidos antes de contar un impacto. */
+    void registerHit() { hits++; }
+
+    /**
+     * Comprueba si todas las secciones recibieron un impacto.
+     * @return true cuando el barco se ha hundido
+     */
+    public boolean isSunk() { return hits == type.length; }
 }
