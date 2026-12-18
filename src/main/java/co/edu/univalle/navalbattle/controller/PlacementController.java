@@ -24,7 +24,7 @@ public class PlacementController {
     @FXML private HBox legend;
     @FXML private VBox inventory, shipList;
     @FXML private Label phase, counter, detail, message, rightTitle, computerMessage;
-    @FXML private Button startButton, clearBoard;
+    @FXML private Button previewButton, startButton, clearBoard;
     @FXML private ToggleGroup orientation;
     @FXML private ToggleButton vertical;
     @FXML private ProgressBar progress;
@@ -41,10 +41,12 @@ public class PlacementController {
     private BoardView opponentView;
     private Game game;
 
-    /** Conecta los eventos del tablero con las acciones de colocación. */
+    /** Prepara una sola flota rival para la verificación y el combate. */
     @FXML
-    private void initialize() {
+    private void initialize() throws InvalidPlacementException {
         boardView = new BoardView(boardPane);
+        opponent = strategy.createBoard();
+        opponentView = new BoardView(opponentPane);
         orientation.selectedToggleProperty().addListener((obs, previous, current) -> {
             if (current == null) orientation.selectToggle(previous);
         });
@@ -160,25 +162,53 @@ public class PlacementController {
         message.setText("Tablero vacío. Vuelve a colocar tus barcos.");
     }
 
-    /** Sustituye el inventario por el tablero de disparos. */
+    /** Alterna el inventario con la flota rival de solo lectura antes de jugar. */
+    @FXML
+    private void toggleOpponentPreview() {
+        if (game != null) return;
+
+        clearSelection();
+        boolean preview = !opponentPane.isVisible();
+        show(inventory, !preview);
+        show(opponentPane, preview);
+        boardPane.setMouseTransparent(preview);
+        opponentPane.setMouseTransparent(preview);
+        clearBoard.setDisable(preview || board.getFleet().isEmpty());
+
+        if (preview) {
+            opponentView.render(opponent);
+            previewButton.setText("Volver a mi flota");
+            rightTitle.setText("Flota rival");
+            detail.setText(opponent.getFleet().size() + " barcos");
+            message.setText("Verificación del profesor. Al iniciar se ocultará la flota rival.");
+        } else {
+            previewButton.setText("Ver flota rival");
+            rightTitle.setText("Tu flota");
+            detail.setText("Por colocar");
+            message.setText(board.isComplete() ? "Flota lista. Ya puedes iniciar la partida."
+                    : "Continúa colocando tus barcos.");
+        }
+    }
+
+    /** Cierra la verificación y muestra únicamente los disparos del jugador. */
     @FXML
     private void startGame() {
         try {
-            opponent = strategy.createBoard();
             game = new Game(board, opponent);
             clearSelection();
             inventory.setDisable(true);
             boardPane.setMouseTransparent(true);
             startButton.setDisable(true);
+            previewButton.setDisable(true);
             clearBoard.setDisable(true);
             show(inventory, false);
+            show(previewButton, false);
             show(startButton, false);
             show(clearBoard, false);
             show(progress, false);
             show(legend, true);
             show(computerMessage, true);
             show(opponentPane, true);
-            opponentView = new BoardView(opponentPane);
             rightTitle.setText("Tablero rival");
             message.setText("Elige una casilla del tablero rival.");
             refreshBattle();
