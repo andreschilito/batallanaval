@@ -7,6 +7,8 @@ import javafx.scene.Group;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Rotate;
 
@@ -102,14 +104,67 @@ public class BoardView {
      */
     public void render(Board board) {
         ships.getChildren().clear();
-        for (Ship ship : board.getFleet()) drawShip(ship);
+        for (Ship ship : board.getFleet()) drawShip(ship, board, false);
+        drawShots(board);
     }
 
-    private void drawShip(Ship ship) {
+    /**
+     * Muestra los disparos y las secciones descubiertas del tablero rival.
+     * @param board tablero de la máquina
+     */
+    public void renderOpponent(Board board) {
+        ships.getChildren().clear();
+        for (Ship ship : board.getFleet()) drawShip(ship, board, true);
+        drawShots(board);
+    }
+
+    private void drawShip(Ship ship, Board board, boolean hidden) {
         Group drawing = new ShipBuilder(ship.getType(), CELL_SIZE).hull().deck().build();
+        // El dibujo todavía es horizontal. Cada rectángulo revela una sección tocada.
+        if (hidden && !ship.isSunk()) {
+            Group visibleSections = new Group();
+            for (int i = 0; i < ship.getType().length; i++) {
+                if (board.wasShot(ship.row(i), ship.column(i))) {
+                    visibleSections.getChildren().add(new Rectangle(i * CELL_SIZE, 0, CELL_SIZE, CELL_SIZE));
+                }
+            }
+            if (visibleSections.getChildren().isEmpty()) return;
+            drawing.setClip(visibleSections);
+        }
         if (ship.isVertical()) drawing.getTransforms().add(new Rotate(90, CELL_SIZE/2, CELL_SIZE/2));
         drawing.setLayoutX(offset(ship.column(0)));
         drawing.setLayoutY(offset(ship.row(0)));
         ships.getChildren().add(drawing);
+    }
+
+    private void drawShots(Board board) {
+        for (int row = 0; row < Board.SIZE; row++) {
+            for (int column = 0; column < Board.SIZE; column++) {
+                if (!board.wasShot(row, column)) continue;
+                double x = offset(column) + CELL_SIZE / 2.0;
+                double y = offset(row) + CELL_SIZE / 2.0;
+                Ship ship = board.shipAt(row, column);
+                if (ship == null) {
+                    drawCross(x, y, Color.DARKSLATEGRAY);
+                } else if (ship.isSunk()) {
+                    ships.getChildren().add(new Circle(x, y, 9, Color.WHITE));
+                    drawCross(x, y, Color.FIREBRICK);
+                } else {
+                    Circle hit = new Circle(x, y, 7, Color.ORANGE);
+                    hit.setStroke(Color.WHITE);
+                    ships.getChildren().add(hit);
+                }
+            }
+        }
+    }
+
+    private void drawCross(double x, double y, Color color) {
+        Line first = new Line(x - 5, y - 5, x + 5, y + 5);
+        Line second = new Line(x - 5, y + 5, x + 5, y - 5);
+        first.setStroke(color);
+        second.setStroke(color);
+        first.setStrokeWidth(3);
+        second.setStrokeWidth(3);
+        ships.getChildren().addAll(first, second);
     }
 }

@@ -1,9 +1,11 @@
 package co.edu.univalle.navalbattle.controller;
 
 import co.edu.univalle.navalbattle.exception.InvalidPlacementException;
+import co.edu.univalle.navalbattle.exception.InvalidShotException;
 import co.edu.univalle.navalbattle.model.*;
 import co.edu.univalle.navalbattle.view.ShipBuilder;
 import co.edu.univalle.navalbattle.view.BoardView;
+import javafx.animation.PauseTransition;
 import javafx.fxml.FXML;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
@@ -11,15 +13,17 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
+import javafx.util.Duration;
 
-/** Conecta los eventos de la ventana con las reglas de colocación. */
+/** Conecta la colocación y los disparos con la ventana de juego. */
 public class PlacementController {
     /** FXMLLoader crea el controlador antes de inyectar los controles. */
     public PlacementController() {}
 
-    @FXML private Pane boardPane;
+    @FXML private Pane boardPane, opponentPane;
+    @FXML private HBox legend;
     @FXML private VBox inventory, shipList;
-    @FXML private Label phase, counter, detail, message;
+    @FXML private Label phase, counter, detail, message, rightTitle, computerMessage;
     @FXML private Button startButton, clearBoard;
     @FXML private ToggleGroup orientation;
     @FXML private ToggleButton vertical;
@@ -30,6 +34,12 @@ public class PlacementController {
     private ShipType selectedType;
     private Ship movingShip;
     private int rowOffset, columnOffset;
+
+    private final OpponentStrategy strategy = new DemoOpponent();
+    private final PauseTransition delay = new PauseTransition(Duration.millis(900));
+    private Board opponent;
+    private BoardView opponentView;
+    private Game game;
 
     /** Conecta los eventos del tablero con las acciones de colocación. */
     @FXML
@@ -43,6 +53,7 @@ public class PlacementController {
         boardPane.setOnMouseExited(e -> boardView.clearPreview());
         boardPane.setOnMouseDragged(this::preview);
         boardPane.setOnMouseReleased(this::dropShip);
+        delay.setOnFinished(event -> computerShot());
         refreshFleet();
     }
 
@@ -149,21 +160,85 @@ public class PlacementController {
         message.setText("Tablero vacío. Vuelve a colocar tus barcos.");
     }
 
-    /** La primera historia termina cuando la flota queda bloqueada. */
+    /** Sustituye el inventario por el tablero de disparos. */
     @FXML
     private void startGame() {
         try {
-            board.lockFleet();
+            opponent = strategy.createBoard();
+            game = new Game(board, opponent);
             clearSelection();
             inventory.setDisable(true);
             boardPane.setMouseTransparent(true);
             startButton.setDisable(true);
             clearBoard.setDisable(true);
-            phase.setText("FLOTA CONFIRMADA");
-            detail.setText("10 barcos en posición");
-            message.setText("Partida iniciada. La flota ya no se puede modificar.");
+            show(inventory, false);
+            show(startButton, false);
+            show(clearBoard, false);
+            show(progress, false);
+            show(legend, true);
+            show(computerMessage, true);
+            show(opponentPane, true);
+            opponentView = new BoardView(opponentPane);
+            rightTitle.setText("Tablero rival");
+            message.setText("Elige una casilla del tablero rival.");
+            refreshBattle();
         } catch (InvalidPlacementException error) {
             message.setText(error.getMessage());
+        }
+    }
+
+    private void show(Node node, boolean visible) {
+        node.setManaged(visible);
+        node.setVisible(visible);
+    }
+
+    /** Ignora los encabezados y los clics fuera del turno humano. */
+    @FXML
+    private void fireShot(MouseEvent event) {
+        if (game == null || game.getTurn() != Game.Turn.PLAYER) return;
+        Point2D point = opponentView.cellAt(event.getSceneX(), event.getSceneY());
+        int row = (int) point.getY();
+        int column = (int) point.getX();
+        if (!Board.isInside(row, column)) return;
+        try {
+            ShotResult result = game.shoot(Game.Turn.PLAYER, row, column);
+            message.setText("Tu disparo en " + coordinate(row, column) + " · " + result.displayName);
+            refreshBattle();
+        } catch (InvalidShotException error) {
+            message.setText(error.getMessage());
+        }
+    }
+
+    private void computerShot() {
+        OpponentStrategy.Cell cell = strategy.chooseTarget(board);
+        try {
+            ShotResult result = game.shoot(Game.Turn.COMPUTER, cell.row(), cell.column());
+            computerMessage.setText("Rival en " + coordinate(cell.row(), cell.column()) + " · " + result.displayName);
+            refreshBattle();
+        } catch (InvalidShotException error) {
+            computerMessage.setText(error.getMessage());
+        }
+    }
+
+    private String coordinate(int row, int column) {
+        return String.valueOf((char) ('A' + column)) + (row + 1);
+    }
+
+    /** Tras un acierto de la máquina se programa su siguiente tiro sin bloquear JavaFX. */
+    private void refreshBattle() {
+        boardView.render(board);
+        opponentView.renderOpponent(opponent);
+        counter.setText((board.getFleet().size() - board.sunkCount()) + " a flote");
+        detail.setText(opponent.sunkCount() + " / " + opponent.getFleet().size() + " hundidos");
+        opponentPane.setMouseTransparent(game.getTurn() != Game.Turn.PLAYER);
+        switch (game.getTurn()) {
+            case PLAYER -> phase.setText("Tu turno");
+            case COMPUTER -> {
+                phase.setText("Turno de la máquina");
+                delay.playFromStart();
+            }
+            case WON -> phase.setText("¡Ganaste! Hundiste toda la flota rival.");
+            case LOST -> phase.setText("Fin de la partida. Ganó la máquina.");
         }
     }
 }
