@@ -14,11 +14,24 @@ import javafx.scene.control.*;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
 import javafx.util.Duration;
+import java.util.Objects;
 
 /** Conecta la colocación y los disparos con la ventana de juego. */
 public class PlacementController {
+    private final OpponentStrategy strategy;
+
     /** FXMLLoader crea el controlador antes de inyectar los controles. */
-    public PlacementController() {}
+    public PlacementController() {
+        this(new RandomOpponent());
+    }
+
+    /**
+     * Permite usar una estrategia determinista desde las pruebas.
+     * @param strategy estrategia que decidirá la flota y los disparos rivales
+     */
+    PlacementController(OpponentStrategy strategy) {
+        this.strategy = Objects.requireNonNull(strategy, "La estrategia es obligatoria.");
+    }
 
     @FXML private Pane boardPane, opponentPane;
     @FXML private HBox legend;
@@ -35,7 +48,6 @@ public class PlacementController {
     private Ship movingShip;
     private int rowOffset, columnOffset;
 
-    private final OpponentStrategy strategy = new DemoOpponent();
     private final PauseTransition delay = new PauseTransition(Duration.millis(900));
     private Board opponent;
     private BoardView opponentView;
