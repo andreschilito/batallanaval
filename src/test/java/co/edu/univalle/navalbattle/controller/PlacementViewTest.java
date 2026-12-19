@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,17 +50,23 @@ class PlacementViewTest {
         return loadView(new DemoOpponent());
     }
 
-    private Parent loadView(OpponentStrategy strategy) throws java.io.IOException {
+    private record LoadedView(Parent root, PlacementController controller) {}
+
+    private LoadedView loadLoadedView(OpponentStrategy strategy, String nickname) throws java.io.IOException {
         FXMLLoader loader = new FXMLLoader(Main.class.getResource("fxml/placement.fxml"));
         loader.setControllerFactory(type ->
                 new PlacementController(strategy, new GameRepository(saveDirectory)));
         Parent root = loader.load();
         PlacementController controller = loader.getController();
-        controller.setNickname("Prueba");
+        if (nickname != null) controller.setNickname(nickname);
         new Scene(root);
         root.applyCss();
         root.layout();
-        return root;
+        return new LoadedView(root, controller);
+    }
+
+    private Parent loadView(OpponentStrategy strategy) throws java.io.IOException {
+        return loadLoadedView(strategy, "Prueba").root();
     }
 
     private Parent loadDefaultView() throws java.io.IOException {
@@ -227,6 +234,189 @@ class PlacementViewTest {
         });
         Platform.runLater(test);
         test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void resumesActiveSaveRestoringBothBoardsAndPlayerTurn() throws Exception {
+        GameRepository repository = new GameRepository(saveDirectory);
+        Game game = newGame();
+        game.shoot(Game.Turn.PLAYER, 0, 0);
+        game.shoot(Game.Turn.PLAYER, 0, 9);
+        game.shoot(Game.Turn.COMPUTER, 0, 9);
+        assertEquals(Game.Turn.PLAYER, game.getTurn());
+        repository.save(game, "Ana");
+        SavedGame saved = repository.load().orElseThrow();
+
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            LoadedView view = loadLoadedView(new DemoOpponent(), null);
+            Parent root = view.root();
+            Node boardPane = root.lookup("#boardPane");
+            Node opponentPane = root.lookup("#opponentPane");
+            Label phase = (Label) root.lookup("#phase");
+            Label message = (Label) root.lookup("#message");
+            assertTrue(boardPane.lookupAll("Line").isEmpty());
+
+            view.controller().resumeGame(saved);
+            root.applyCss();
+            root.layout();
+
+            assertEquals("Tu turno", phase.getText());
+            assertTrue(message.getText().contains("Partida recuperada"));
+            assertTrue(opponentPane.isVisible());
+            assertFalse(opponentPane.isMouseTransparent());
+            assertFalse(root.lookup("#inventory").isVisible());
+            assertTrue(boardPane.isMouseTransparent());
+            assertTrue(root.lookup("#startButton").isDisabled());
+            // El tablero propio muestra el agua disparada por la máquina en (0, 9).
+            assertEquals(2, boardPane.lookupAll("Line").size());
+            // El tablero rival conserva el impacto en (0, 0) y el agua en (0, 9).
+            assertEquals(2, opponentPane.lookupAll("Line").size());
+            assertFalse(opponentPane.lookupAll("Circle").isEmpty());
+
+            click(opponentPane, 0, 0);
+            assertTrue(message.getText().contains("Ya disparaste"));
+            click(opponentPane, 0, 1);
+            assertEquals("Tu disparo en B1 · Tocado", message.getText());
+
+            SavedGame updated = repository.load().orElseThrow();
+            assertEquals("Ana", updated.nickname());
+            assertEquals(Game.Turn.PLAYER, updated.game().getTurn());
+            assertTrue(updated.game().getOpponentBoard().wasShot(0, 1));
+            assertTrue(updated.game().getPlayerBoard().wasShot(0, 9));
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void resumesComputerTurnAndExecutesPendingShot() throws Exception {
+        GameRepository repository = new GameRepository(saveDirectory);
+        Game game = newGame();
+        game.shoot(Game.Turn.PLAYER, 0, 9);
+        assertEquals(Game.Turn.COMPUTER, game.getTurn());
+        repository.save(game, "Luis");
+        SavedGame saved = repository.load().orElseThrow();
+
+        CountDownLatch playerTurn = new CountDownLatch(1);
+        AtomicReference<Parent> rootRef = new AtomicReference<>();
+        OpponentStrategy strategy = new DemoOpponent() {
+            @Override
+            public Cell chooseTarget(Board target) {
+                return new Cell(0, 9);
+            }
+        };
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            LoadedView view = loadLoadedView(strategy, null);
+            Parent root = view.root();
+            rootRef.set(root);
+            Label phase = (Label) root.lookup("#phase");
+            Label computerMessage = (Label) root.lookup("#computerMessage");
+            Node opponentPane = root.lookup("#opponentPane");
+            phase.textProperty().addListener((observable, previous, current) -> {
+                if ("Tu turno".equals(current)
+                        && "Rival en J1 · Agua".equals(computerMessage.getText())) {
+                    playerTurn.countDown();
+                }
+            });
+
+            view.controller().resumeGame(saved);
+
+            assertEquals("Turno de la máquina", phase.getText());
+            assertTrue(opponentPane.isMouseTransparent());
+            assertTrue(computerMessage.isVisible());
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+        assertTrue(playerTurn.await(5, TimeUnit.SECONDS), "La máquina debe reanudar su disparo");
+
+        SavedGame updated = repository.load().orElseThrow();
+        assertEquals("Luis", updated.nickname());
+        assertEquals(Game.Turn.PLAYER, updated.game().getTurn());
+        assertTrue(updated.game().getOpponentBoard().wasShot(0, 9));
+        assertTrue(updated.game().getPlayerBoard().wasShot(0, 9));
+        assertEquals(0, updated.computerSunkShips());
+
+        FutureTask<Void> uiCheck = new FutureTask<>(() -> {
+            Parent root = rootRef.get();
+            root.applyCss();
+            root.layout();
+            assertEquals("Tu turno", ((Label) root.lookup("#phase")).getText());
+            assertEquals("Rival en J1 · Agua",
+                    ((Label) root.lookup("#computerMessage")).getText());
+            assertFalse(root.lookup("#opponentPane").isMouseTransparent());
+            return null;
+        });
+        Platform.runLater(uiCheck);
+        uiCheck.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void finishedSaveCannotBeResumed() throws Exception {
+        GameRepository repository = new GameRepository(saveDirectory);
+        Game game = newGame();
+        for (Ship ship : game.getOpponentBoard().getFleet()) {
+            for (int section = 0; section < ship.getType().length; section++) {
+                game.shoot(Game.Turn.PLAYER, ship.row(section), ship.column(section));
+            }
+        }
+        repository.save(game, "Marta");
+        SavedGame finished = repository.load().orElseThrow();
+
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            LoadedView view = loadLoadedView(new DemoOpponent(), null);
+            Parent root = view.root();
+            assertThrows(IllegalArgumentException.class, () -> view.controller().resumeGame(finished));
+            assertFalse(root.lookup("#opponentPane").isVisible());
+            assertTrue(root.lookup("#inventory").isVisible());
+            assertTrue(root.lookup("#startButton").isDisabled());
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void newGameDiscardsPreviousSaveAndUsesNewState() throws Exception {
+        GameRepository repository = new GameRepository(saveDirectory);
+        Game oldGame = newGame();
+        oldGame.shoot(Game.Turn.PLAYER, 0, 9);
+        oldGame.shoot(Game.Turn.COMPUTER, 0, 9);
+        repository.save(oldGame, "Anterior");
+
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            LoadedView view = loadLoadedView(new DemoOpponent(), null);
+            Parent root = view.root();
+
+            // Mismo orden que sigue Main al iniciar una partida nueva.
+            new StartupService(repository).discardSavedGame();
+            assertFalse(repository.hasSave());
+            view.controller().setNickname("Nueva");
+            placeFleet(root);
+            ((Button) root.lookup("#startButton")).fire();
+            Node opponent = root.lookup("#opponentPane");
+            click(opponent, 0, 0);
+
+            SavedGame saved = repository.load().orElseThrow();
+            assertEquals("Nueva", saved.nickname());
+            assertEquals(Game.Turn.PLAYER, saved.game().getTurn());
+            assertTrue(saved.game().getOpponentBoard().wasShot(0, 0));
+            assertFalse(saved.game().getOpponentBoard().wasShot(0, 9));
+            assertFalse(saved.game().getPlayerBoard().wasShot(0, 9));
+            assertEquals(0, saved.playerSunkShips());
+            assertEquals(0, saved.computerSunkShips());
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+    }
+
+    private Game newGame() throws Exception {
+        DemoOpponent strategy = new DemoOpponent();
+        Board player = strategy.createBoard();
+        Board opponent = strategy.createBoard();
+        return new Game(player, opponent);
     }
 
     private void placeFleet(Parent root) {
