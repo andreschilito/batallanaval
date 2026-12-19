@@ -2,7 +2,10 @@ package co.edu.univalle.navalbattle.controller;
 
 import co.edu.univalle.navalbattle.exception.InvalidPlacementException;
 import co.edu.univalle.navalbattle.exception.InvalidShotException;
+import co.edu.univalle.navalbattle.exception.PersistenceException;
 import co.edu.univalle.navalbattle.model.*;
+import co.edu.univalle.navalbattle.persistence.GameRepository;
+import co.edu.univalle.navalbattle.persistence.SavedGame;
 import co.edu.univalle.navalbattle.view.ShipBuilder;
 import co.edu.univalle.navalbattle.view.BoardView;
 import javafx.animation.PauseTransition;
@@ -19,18 +22,32 @@ import java.util.Objects;
 /** Conecta la colocación y los disparos con la ventana de juego. */
 public class PlacementController {
     private final OpponentStrategy strategy;
+    private final GameRepository repository;
+    private String nickname;
 
     /** FXMLLoader crea el controlador antes de inyectar los controles. */
     public PlacementController() {
-        this(new RandomOpponent());
+        this(new RandomOpponent(), new GameRepository());
     }
 
     /**
-     * Permite usar una estrategia determinista desde las pruebas.
+     * Permite usar una estrategia y una carpeta de guardado controladas en pruebas.
      * @param strategy estrategia que decidirá la flota y los disparos rivales
+     * @param repository repositorio donde se guardará la partida
      */
-    PlacementController(OpponentStrategy strategy) {
+    PlacementController(OpponentStrategy strategy, GameRepository repository) {
         this.strategy = Objects.requireNonNull(strategy, "La estrategia es obligatoria.");
+        this.repository = Objects.requireNonNull(repository, "El repositorio es obligatorio.");
+    }
+
+    /**
+     * Asigna el nombre del jugador antes de iniciar el combate.
+     * @param nickname nombre elegido por el jugador
+     */
+    public void setNickname(String nickname) {
+        String clean = nickname == null ? "" : nickname.trim();
+        if (clean.isEmpty()) throw new IllegalArgumentException("El nickname no puede estar vacío.");
+        this.nickname = clean;
     }
 
     @FXML private Pane boardPane, opponentPane;
@@ -205,28 +222,57 @@ public class PlacementController {
     /** Cierra la verificación y muestra únicamente los disparos del jugador. */
     @FXML
     private void startGame() {
+        if (nickname == null || nickname.isBlank()) {
+            message.setText("Falta el nickname. Vuelve a iniciar la aplicación.");
+            return;
+        }
         try {
             game = new Game(board, opponent);
-            clearSelection();
-            inventory.setDisable(true);
-            boardPane.setMouseTransparent(true);
-            startButton.setDisable(true);
-            previewButton.setDisable(true);
-            clearBoard.setDisable(true);
-            show(inventory, false);
-            show(previewButton, false);
-            show(startButton, false);
-            show(clearBoard, false);
-            show(progress, false);
-            show(legend, true);
-            show(computerMessage, true);
-            show(opponentPane, true);
-            rightTitle.setText("Tablero rival");
+            enterBattleMode();
             message.setText("Elige una casilla del tablero rival.");
             refreshBattle();
         } catch (InvalidPlacementException error) {
             message.setText(error.getMessage());
         }
+    }
+
+    /**
+     * Recupera una partida guardada sin volver a pedir la colocación.
+     * @param saved partida, nickname y conteos recuperados del repositorio
+     * @throws IllegalArgumentException si la partida ya terminó
+     */
+    public void resumeGame(SavedGame saved) {
+        Objects.requireNonNull(saved, "La partida recuperada es obligatoria.");
+        if (saved.isFinished()) {
+            throw new IllegalArgumentException("Una partida terminada no se puede continuar.");
+        }
+        setNickname(saved.nickname());
+        delay.stop();
+        board = saved.game().getPlayerBoard();
+        opponent = saved.game().getOpponentBoard();
+        game = saved.game();
+        enterBattleMode();
+        message.setText("Partida recuperada. Elige una casilla del tablero rival.");
+        refreshBattle();
+    }
+
+    /** Configura la pantalla para el combate, tanto en partida nueva como recuperada. */
+    private void enterBattleMode() {
+        clearSelection();
+        inventory.setDisable(true);
+        boardPane.setMouseTransparent(true);
+        startButton.setDisable(true);
+        previewButton.setDisable(true);
+        clearBoard.setDisable(true);
+        show(inventory, false);
+        show(previewButton, false);
+        show(startButton, false);
+        show(clearBoard, false);
+        show(progress, false);
+        show(legend, true);
+        show(computerMessage, true);
+        show(opponentPane, true);
+        rightTitle.setText("Tablero rival");
     }
 
     private void show(Node node, boolean visible) {
@@ -245,6 +291,7 @@ public class PlacementController {
         try {
             ShotResult result = game.shoot(Game.Turn.PLAYER, row, column);
             message.setText("Tu disparo en " + coordinate(row, column) + " · " + result.displayName);
+            saveGame();
             refreshBattle();
         } catch (InvalidShotException error) {
             message.setText(error.getMessage());
@@ -256,9 +303,20 @@ public class PlacementController {
         try {
             ShotResult result = game.shoot(Game.Turn.COMPUTER, cell.row(), cell.column());
             computerMessage.setText("Rival en " + coordinate(cell.row(), cell.column()) + " · " + result.displayName);
+            saveGame();
             refreshBattle();
         } catch (InvalidShotException error) {
             computerMessage.setText(error.getMessage());
+        }
+    }
+
+    /** Guarda el estado después de cada disparo y avisa si el archivo falla. */
+    private void saveGame() {
+        if (game == null) return;
+        try {
+            repository.save(game, nickname);
+        } catch (PersistenceException error) {
+            message.setText("No se pudo guardar la partida: " + error.getMessage());
         }
     }
 

@@ -2,11 +2,14 @@ package co.edu.univalle.navalbattle.model;
 
 import co.edu.univalle.navalbattle.exception.InvalidPlacementException;
 import co.edu.univalle.navalbattle.exception.InvalidShotException;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Las casillas de una nave comparten una misma referencia a Ship. */
-public class Board {
+public class Board implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     /** Crea un tablero sin barcos. */
     public Board() {}
 
