@@ -230,6 +230,9 @@ class PlacementViewTest {
             assertTrue(saved.isFinished());
             assertEquals(Game.Turn.WON, saved.game().getTurn());
             assertEquals(10, saved.playerSunkShips());
+            Parent next = restart(root);
+            assertTrue(next.lookup("#inventory").isVisible());
+            assertFalse(repository.hasSave());
             return null;
         });
         Platform.runLater(test);
@@ -410,6 +413,85 @@ class PlacementViewTest {
         });
         Platform.runLater(test);
         test.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void restartCancelsPendingShotAndKeepsNickname() throws Exception {
+        GameRepository repository = new GameRepository(saveDirectory);
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            Parent root = loadView();
+            placeFleet(root);
+            ((Button) root.lookup("#startButton")).fire();
+            click(root.lookup("#opponentPane"), 0, 9);
+            assertEquals(Game.Turn.COMPUTER, repository.load().orElseThrow().game().getTurn());
+
+            Parent next = restart(root);
+            assertFalse(repository.hasSave());
+            assertEquals("0 / 10 colocados", ((Label) next.lookup("#counter")).getText());
+            assertTrue(next.lookup("#startButton").isDisabled());
+            assertFalse(next.lookup("#opponentPane").isVisible());
+            assertFalse(next.lookup("#previewButton").isDisabled());
+            placeFleet(next);
+            ((Button) next.lookup("#startButton")).fire();
+            click(next.lookup("#opponentPane"), 0, 5);
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+        // Espera más que el turno anterior para detectar si sobrescribe el nuevo guardado.
+        Thread.sleep(1200);
+        SavedGame saved = repository.load().orElseThrow();
+        assertEquals("Prueba", saved.nickname());
+        assertEquals(1, saved.playerSunkShips());
+        assertFalse(saved.game().getOpponentBoard().wasShot(0, 9));
+        assertFalse(saved.game().getPlayerBoard().wasShot(0, 0));
+    }
+
+    @Test
+    void cancelNewGameResumesPendingTurn() throws Exception {
+        GameRepository repository = new GameRepository(saveDirectory);
+        CountDownLatch playerTurn = new CountDownLatch(1);
+        FutureTask<Parent> request = new FutureTask<>(() -> {
+            Parent root = loadView();
+            placeFleet(root);
+            ((Button) root.lookup("#startButton")).fire();
+            click(root.lookup("#opponentPane"), 0, 9);
+            ((Button) root.lookup("#newGameButton")).fire();
+            assertTrue(root.lookup("#confirmation").isVisible());
+            assertTrue(root.lookup("#boards").isDisabled());
+            return root;
+        });
+        Platform.runLater(request);
+        Parent root = request.get(15, TimeUnit.SECONDS);
+        Thread.sleep(1200);
+        assertEquals(Game.Turn.COMPUTER, repository.load().orElseThrow().game().getTurn());
+        FutureTask<Void> cancel = new FutureTask<>(() -> {
+            Label phase = (Label) root.lookup("#phase");
+            phase.textProperty().addListener((obs, previous, current) -> {
+                if (current.equals("Tu turno")) playerTurn.countDown();
+            });
+            ((Button) root.lookup("#cancelButton")).fire();
+            assertFalse(root.lookup("#confirmation").isVisible());
+            assertFalse(root.lookup("#boards").isDisabled());
+            return null;
+        });
+        Platform.runLater(cancel);
+        cancel.get(5, TimeUnit.SECONDS);
+        assertTrue(playerTurn.await(5, TimeUnit.SECONDS));
+        Game saved = repository.load().orElseThrow().game();
+        assertTrue(saved.getOpponentBoard().wasShot(0, 9));
+        assertTrue(saved.getPlayerBoard().wasShot(0, 0));
+    }
+
+    private Parent restart(Parent root) {
+        Scene scene = root.getScene();
+        ((Button) root.lookup("#newGameButton")).fire();
+        ((Button) root.lookup("#confirmButton")).fire();
+        Parent next = scene.getRoot();
+        assertNotSame(root, next);
+        next.applyCss();
+        next.layout();
+        return next;
     }
 
     private Game newGame() throws Exception {
