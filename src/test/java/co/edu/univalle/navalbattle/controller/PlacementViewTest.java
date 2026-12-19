@@ -1,8 +1,13 @@
 package co.edu.univalle.navalbattle.controller;
 
 import co.edu.univalle.navalbattle.Main;
+import co.edu.univalle.navalbattle.model.Board;
 import co.edu.univalle.navalbattle.model.DemoOpponent;
+import co.edu.univalle.navalbattle.model.Game;
 import co.edu.univalle.navalbattle.model.OpponentStrategy;
+import co.edu.univalle.navalbattle.model.Ship;
+import co.edu.univalle.navalbattle.persistence.GameRepository;
+import co.edu.univalle.navalbattle.persistence.SavedGame;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Point2D;
@@ -17,6 +22,8 @@ import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +32,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Prueba la pantalla FXML en el hilo de JavaFX sin abrir una ventana. */
 class PlacementViewTest {
+    @TempDir
+    Path saveDirectory;
+
     @BeforeAll
     static void startJavaFx() {
         Platform.startup(() -> {});
@@ -41,8 +51,11 @@ class PlacementViewTest {
 
     private Parent loadView(OpponentStrategy strategy) throws java.io.IOException {
         FXMLLoader loader = new FXMLLoader(Main.class.getResource("fxml/placement.fxml"));
-        loader.setControllerFactory(type -> new PlacementController(strategy));
+        loader.setControllerFactory(type ->
+                new PlacementController(strategy, new GameRepository(saveDirectory)));
         Parent root = loader.load();
+        PlacementController controller = loader.getController();
+        controller.setNickname("Prueba");
         new Scene(root);
         root.applyCss();
         root.layout();
@@ -113,6 +126,7 @@ class PlacementViewTest {
     @Test
     void dragFleetAndPlayFirstTurn() throws Exception {
         CountDownLatch playerTurn = new CountDownLatch(1);
+        GameRepository repository = new GameRepository(saveDirectory);
         FutureTask<Void> test = new FutureTask<>(() -> {
             Parent root = loadView();
             Button startButton = (Button) root.lookup("#startButton");
@@ -122,15 +136,7 @@ class PlacementViewTest {
             assertFalse(opponent.isVisible());
             assertTrue(startButton.isDisabled());
 
-            // Una nave horizontal por fila, de mayor a menor.
-            int row = 0;
-            for (int type = 0; type < 4; type++) {
-                for (int i = 0; i <= type; i++) {
-                    drag(shipList.getChildren().get(type), board, row++, 1);
-                    root.applyCss();
-                    root.layout();
-                }
-            }
+            placeFleet(root);
 
             assertFalse(startButton.isDisabled());
             Button preview = (Button) root.lookup("#previewButton");
@@ -156,6 +162,10 @@ class PlacementViewTest {
             assertEquals("Tu turno", phase.getText());
             click(opponent, 0, 0);
             assertEquals("Tu disparo en A1 · Tocado", message.getText());
+            SavedGame afterPlayerShot = repository.load().orElseThrow();
+            assertEquals("Prueba", afterPlayerShot.nickname());
+            assertEquals(Game.Turn.PLAYER, afterPlayerShot.game().getTurn());
+            assertTrue(afterPlayerShot.game().getOpponentBoard().wasShot(0, 0));
             click(opponent, 0, 0);
             assertTrue(message.getText().contains("Ya disparaste"));
             click(opponent, 0, 5);
@@ -179,6 +189,58 @@ class PlacementViewTest {
         Platform.runLater(test);
         test.get(15, TimeUnit.SECONDS);
         assertTrue(playerTurn.await(5, TimeUnit.SECONDS), "La máquina debe devolver el turno");
+        SavedGame afterComputerShot = repository.load().orElseThrow();
+        assertEquals("Prueba", afterComputerShot.nickname());
+        assertEquals(Game.Turn.PLAYER, afterComputerShot.game().getTurn());
+        assertEquals(1, afterComputerShot.playerSunkShips());
+        assertEquals(0, afterComputerShot.computerSunkShips());
+        assertTrue(afterComputerShot.game().getOpponentBoard().wasShot(0, 0));
+        assertTrue(afterComputerShot.game().getOpponentBoard().wasShot(0, 5));
+        assertTrue(afterComputerShot.game().getOpponentBoard().wasShot(0, 9));
+        assertTrue(afterComputerShot.game().getPlayerBoard().wasShot(0, 0));
+    }
+
+    @Test
+    void savesFinishedGameAfterWinningShot() throws Exception {
+        GameRepository repository = new GameRepository(saveDirectory);
+        FutureTask<Void> test = new FutureTask<>(() -> {
+            Parent root = loadView();
+            placeFleet(root);
+            Node opponent = root.lookup("#opponentPane");
+            ((Button) root.lookup("#startButton")).fire();
+
+            Board demo = new DemoOpponent().createBoard();
+            for (Ship ship : demo.getFleet()) {
+                for (int section = 0; section < ship.getType().length; section++) {
+                    click(opponent, ship.row(section), ship.column(section));
+                }
+            }
+
+            root.applyCss();
+            root.layout();
+            assertTrue(((Label) root.lookup("#phase")).getText().contains("Ganaste"));
+            SavedGame saved = repository.load().orElseThrow();
+            assertTrue(saved.isFinished());
+            assertEquals(Game.Turn.WON, saved.game().getTurn());
+            assertEquals(10, saved.playerSunkShips());
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    private void placeFleet(Parent root) {
+        VBox shipList = (VBox) root.lookup("#shipList");
+        Node board = root.lookup("#boardPane");
+        // Una nave horizontal por fila, de mayor a menor.
+        int row = 0;
+        for (int type = 0; type < 4; type++) {
+            for (int i = 0; i <= type; i++) {
+                drag(shipList.getChildren().get(type), board, row++, 1);
+                root.applyCss();
+                root.layout();
+            }
+        }
     }
 
     private void drag(Node card, Node board, int row, int column) {

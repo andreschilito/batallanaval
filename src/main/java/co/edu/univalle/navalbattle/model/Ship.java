@@ -1,7 +1,11 @@
 package co.edu.univalle.navalbattle.model;
 
+import java.io.Serializable;
+
 /** Un barco empieza en (fila, columna) y crece hacia abajo o a la derecha. */
-public class Ship {
+public class Ship implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     /** Modelo y longitud de la nave. */
     private final ShipType type;
     /** Fila inicial. */

@@ -2,9 +2,12 @@ package co.edu.univalle.navalbattle.model;
 
 import co.edu.univalle.navalbattle.exception.InvalidPlacementException;
 import co.edu.univalle.navalbattle.exception.InvalidShotException;
+import java.io.Serializable;
 
 /** Fachada que coordina los disparos y turnos de ambos tableros. */
-public class Game {
+public class Game implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     /** Estado del combate desde el punto de vista del jugador. */
     public enum Turn {
         /** El jugador elige la siguiente casilla. */
@@ -37,6 +40,24 @@ public class Game {
         player.lockFleet();
         opponent.lockFleet();
     }
+
+    /**
+     * Consulta el tablero propio.
+     * @return tablero del jugador
+     */
+    public Board getPlayerBoard() { return player; }
+
+    /**
+     * Consulta el tablero rival.
+     * @return tablero de la máquina
+     */
+    public Board getOpponentBoard() { return opponent; }
+
+    /**
+     * Indica si la partida ya terminó.
+     * @return true si el jugador ganó o perdió
+     */
+    public boolean isFinished() { return turn == Turn.WON || turn == Turn.LOST; }
 
     /**
      * Consulta el estado actual.
