@@ -6,12 +6,13 @@
       stylesheets="@../css/placement.css" alignment="CENTER" prefWidth="994" prefHeight="688">
     <fx:define><ToggleGroup fx:id="orientation"/></fx:define>
     <VBox spacing="15" maxWidth="906" maxHeight="-Infinity" prefHeight="628">
-        <HBox alignment="CENTER_LEFT" spacing="14">
+        <HBox fx:id="header" alignment="CENTER_LEFT" spacing="14">
             <VBox alignment="CENTER_LEFT">
                 <Label text="Batalla Naval" styleClass="title"/>
                 <Label fx:id="phase" text="PREPARACIÓN" styleClass="phase"/>
             </VBox>
             <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="newGameButton" text="Nueva partida" onAction="#requestNewGame"/>
             <Button fx:id="previewButton" text="Ver flota rival" onAction="#toggleOpponentPreview"/>
             <Button fx:id="startButton" text="Iniciar partida" onAction="#startGame" styleClass="primary"/>
             <HBox fx:id="legend" spacing="20" visible="false" managed="false">
@@ -20,7 +21,7 @@
                 <Label text="×  Hundido" style="-fx-text-fill: firebrick;"/>
             </HBox>
         </HBox>
-        <HBox spacing="18" VBox.vgrow="ALWAYS">
+        <HBox fx:id="boards" spacing="18" VBox.vgrow="ALWAYS">
             <VBox styleClass="panel" spacing="9" alignment="TOP_CENTER" prefWidth="444">
                 <HBox alignment="CENTER_LEFT">
                     <Label text="Tu tablero" styleClass="panel-title"/>
@@ -47,11 +48,18 @@
                 <Pane fx:id="opponentPane" visible="false" managed="false" onMouseClicked="#fireShot"/>
             </VBox>
         </HBox>
-        <HBox alignment="CENTER_LEFT" spacing="12" styleClass="status">
+        <HBox fx:id="status" alignment="CENTER_LEFT" spacing="12" styleClass="status">
             <Label fx:id="message" text="Coloca tu primer barco en el tablero."/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button fx:id="clearBoard" text="Vaciar tablero" onAction="#resetBoard"/>
             <Label fx:id="computerMessage" visible="false" managed="false"/>
+        </HBox>
+        <HBox fx:id="confirmation" alignment="CENTER_LEFT" spacing="12" styleClass="status"
+              visible="false" managed="false">
+            <Label text="¿Iniciar otra partida? Se perderán el progreso actual y su guardado."/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="cancelButton" text="Cancelar" onAction="#cancelNewGame"/>
+            <Button fx:id="confirmButton" text="Iniciar de nuevo" onAction="#confirmNewGame" styleClass="primary"/>
         </HBox>
     </VBox>
 </VBox>

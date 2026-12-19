@@ -10,13 +10,16 @@ import co.edu.univalle.navalbattle.view.ShipBuilder;
 import co.edu.univalle.navalbattle.view.BoardView;
 import javafx.animation.PauseTransition;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
 import javafx.util.Duration;
+import java.io.IOException;
 import java.util.Objects;
 
 /** Conecta la colocación y los disparos con la ventana de juego. */
@@ -52,6 +55,7 @@ public class PlacementController {
 
     @FXML private Pane boardPane, opponentPane;
     @FXML private HBox legend;
+    @FXML private HBox header, boards, status, confirmation;
     @FXML private VBox inventory, shipList;
     @FXML private Label phase, counter, detail, message, rightTitle, computerMessage;
     @FXML private Button previewButton, startButton, clearBoard;
@@ -189,6 +193,46 @@ public class PlacementController {
         board = new Board();
         refreshFleet();
         message.setText("Tablero vacío. Vuelve a colocar tus barcos.");
+    }
+
+    /** Pausa el disparo pendiente mientras el jugador decide si empieza de nuevo. */
+    @FXML
+    private void requestNewGame() {
+        delay.pause();
+        showConfirmation(true);
+    }
+
+    private void showConfirmation(boolean visible) {
+        header.setDisable(visible);
+        boards.setDisable(visible);
+        show(status, !visible);
+        show(confirmation, visible);
+    }
+
+    /** Recupera el turno y el progreso sin modificar el guardado. */
+    @FXML
+    private void cancelNewGame() {
+        showConfirmation(false);
+        if (game != null && game.getTurn() == Game.Turn.COMPUTER) delay.play();
+    }
+
+    /** Prepara la nueva pantalla antes de descartar la partida anterior. */
+    @FXML
+    private void confirmNewGame() {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/co/edu/univalle/navalbattle/fxml/placement.fxml"));
+            loader.setControllerFactory(type -> new PlacementController(strategy, repository));
+            Parent newView = loader.load();
+            PlacementController controller = loader.getController();
+            controller.setNickname(nickname);
+
+            new StartupService(repository).discardSavedGame();
+            delay.stop();
+            boardPane.getScene().setRoot(newView);
+        } catch (IOException | PersistenceException error) {
+            cancelNewGame();
+            message.setText("No se pudo iniciar otra partida. " + error.getMessage());
+        }
     }
 
     /** Alterna el inventario con la flota rival de solo lectura antes de jugar. */
